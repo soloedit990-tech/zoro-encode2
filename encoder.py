@@ -1,4 +1,4 @@
-import os, sys, time, asyncio, json, base64, shutil, traceback, ast, zipfile, inspect, subprocess
+import os, sys, time, asyncio, json, base64, shutil, traceback, ast, zipfile, inspect, subprocess, html
 import urllib.request
 
 # 🚨 GUARANTEED EMERGENCY ALERT SYSTEM 🚨
@@ -569,9 +569,9 @@ try:
                 target_chat = int(DUMP_ID) if DUMP_ID != "none" else CHAT_ID
                 thread = int(THREAD_ID) if THREAD_ID != "none" else None
                 
-                cap = f"✅ {TASK_TYPE.upper()} COMPLETE\n📦 File: `{RENAME}`"
-                if USER_ID:
-                    cap += f"\n👤 **Requested By:** [User](tg://user?id={USER_ID})"
+                # Completion caption — sirf BOLD FILE NAME, koi prefix nahi
+                # (user: "File: prefix remove — bass name rahe")
+                cap = f"<b>{html.escape(str(RENAME))}</b>"
                 
                 try:
                     if up_format == "video":
