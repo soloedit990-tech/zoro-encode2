@@ -24,6 +24,8 @@ jobs:
     steps:
       - name: Checkout Code
         uses: actions/checkout@v3
+        with:
+          lfs: true
 
       - name: Setup Python
         uses: actions/setup-python@v4
@@ -33,7 +35,8 @@ jobs:
       - name: Install Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg
+          sudo apt-get install -y ffmpeg fontconfig
+          sudo fc-cache -f /usr/share/fonts
           python -m pip install --upgrade pip
           pip install pyrogram tgcrypto requests --break-system-packages || pip install pyrogram tgcrypto requests
 
