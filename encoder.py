@@ -102,6 +102,7 @@ try:
     API_ID = int(USER_SETTINGS.get('__api_id', API_ID))
     API_HASH = USER_SETTINGS.get('__api_hash', API_HASH)
     BOT_TOKEN = USER_SETTINGS.get('__bot_token', BOT_TOKEN)
+    TASK_GID = str(USER_SETTINGS.get('__gid', '') or '').strip()
 
     if API_ID == 0 or not API_HASH or not BOT_TOKEN:
         raise ValueError("GitHub Credentials missing! Could not retrieve API_ID or BOT_TOKEN.")
@@ -137,13 +138,20 @@ try:
                 bar = "▰" * filled + "▱" * (bar_length - filled)
                 
                 cancel_kb = InlineKeyboardMarkup([[InlineKeyboardButton("❌ Cancel", callback_data="cancel_cloud_task_cloud")]])
+                cancel_line = f"\n▸ /cancel_{TASK_GID}" if TASK_GID else ""
+                if total > 0:
+                    prog_block = (
+                        f"▸ <i>ᴘʀᴏɢ  :</i> <code>{bar}</code> {perc:.1f}%\n"
+                        f"▸ <i>ᴅᴀᴛᴀ  :</i> <code>{current/(1024*1024):.1f} MB / {total/(1024*1024):.1f} MB</code>"
+                    )
+                else:
+                    prog_block = f"▸ <i>ᴅᴀᴛᴀ  :</i> <code>{current/(1024*1024):.1f} MB</code>"
                 text = (
                     f"㊂ <b>𝐂ʟᴏᴜᴅ 𝐍ᴏᴅᴇ • 𝐏ʀᴏᴄᴇꜱꜱɪɴɢ</b>\n"
                     f"━━━━━━━━━━━━━━━━━━━❍\n"
                     f" 〠 <code>{html.escape(str(RENAME))}</code>\n\n"
                     f"▸ <i>ꜱᴛᴀɢᴇ :</i> {html.escape(str(action_text))}\n"
-                    f"▸ <i>ᴘʀᴏɢ  :</i> <code>{bar}</code> {perc:.1f}%\n"
-                    f"▸ <i>ᴅᴀᴛᴀ  :</i> <code>{current/(1024*1024):.1f} MB / {total/(1024*1024):.1f} MB</code>\n"
+                    f"{prog_block}{cancel_line}\n"
                     f"━━━━━━━━━━━━━━━━━━━❍\n"
                     f"⟡ <i>ꜱᴘᴇᴇᴅ / ᴇɴɢɪɴᴇ :</i> ᴏɴʟɪɴᴇ"
                 )
@@ -522,12 +530,13 @@ try:
                                 prog_text = f"▸ <i>ᴘʀᴏɢ  :</i> <code>{get_readable_time(cur)}</code>"
                                 footer_text = "⟡ <i>ꜱᴘᴇᴇᴅ :</i> Unknown  •  <i>ᴇɴɢɪɴᴇ :</i> ᴏɴʟɪɴᴇ"
 
+                            cancel_line = f"\n▸ /cancel_{TASK_GID}" if TASK_GID else ""
                             text = (
                                 f"㊂ <b>𝐂ʟᴏᴜᴅ 𝐍ᴏᴅᴇ • 𝐏ʀᴏᴄᴇꜱꜱɪɴɢ</b>\n"
                                 f"━━━━━━━━━━━━━━━━━━━❍\n"
                                 f" 〠 <code>{html.escape(str(RENAME))}</code>\n\n"
                                 f"▸ <i>ꜱᴛᴀɢᴇ :</i> Processing Frame...\n"
-                                f"{prog_text}\n"
+                                f"{prog_text}{cancel_line}\n"
                                 f"━━━━━━━━━━━━━━━━━━━❍\n"
                                 f"{footer_text}"
                             )
@@ -548,13 +557,13 @@ try:
                             tf.write(base64.b64decode(thumb_data))
                     except Exception:
                         thumb_data = None
-                if not thumb_data:
+                if not thumb_data and USER_SETTINGS.get('auto_thumb') == 'ON':
                     cmd_thumb = ['ffmpeg', '-y', '-ss', '00:00:05', '-i', output, '-vf', 'scale=320:-1', '-vframes', '1', thumb_path]
                     t_proc = await asyncio.create_subprocess_exec(*cmd_thumb, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
                     await t_proc.wait()
                 has_thumb = os.path.exists(thumb_path)
 
-                if has_thumb:
+                if has_thumb and TASK_TYPE != "compress":
                     ext = os.path.splitext(output)[1].lower()
                     final_out = output + ".tmp"
                     if ext == ".mkv":
