@@ -53,6 +53,7 @@ try:
     pyrogram.utils.get_peer_type = patched_get_peer_type
 
     from pyrogram import Client
+    from pyrogram.enums import ParseMode
     from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 
     API_ID_STR = os.getenv("API_ID", "0").strip()
@@ -137,16 +138,16 @@ try:
                 
                 cancel_kb = InlineKeyboardMarkup([[InlineKeyboardButton("❌ Cancel", callback_data="cancel_cloud_task_cloud")]])
                 text = (
-                    f"『 ☁️ 𝗖 𝗟 𝗢 𝗨 𝗗   𝗡 𝗢 𝗗 𝗘 』\n"
-                    f"╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n"
-                    f"〚 𝗙𝗶𝗹𝗲 〛 `{RENAME}`\n"
-                    f"〚 𝗧𝗮𝘀𝗸 〛 {action_text}\n"
-                    f"〚 𝗟𝗼𝗮𝗱 〛 {bar} {perc:.1f}%\n"
-                    f"〚 𝗦𝗶𝘇𝗲 〛 {current/(1024*1024):.1f} MB ⌁ {total/(1024*1024):.1f} MB\n"
-                    f"╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n"
-                    f"⚡Zoro 𝘌𝗻𝗴𝗶𝗻𝗲 𝘙𝘂𝗻𝗻𝗶𝗻𝗴"
+                    f"㊂ <b>𝐂ʟᴏᴜᴅ 𝐍ᴏᴅᴇ • 𝐏ʀᴏᴄᴇꜱꜱɪɴɢ</b>\n"
+                    f"━━━━━━━━━━━━━━━━━━━❍\n"
+                    f" 〠 <code>{html.escape(str(RENAME))}</code>\n\n"
+                    f"▸ <i>ꜱᴛᴀɢᴇ :</i> {html.escape(str(action_text))}\n"
+                    f"▸ <i>ᴘʀᴏɢ  :</i> <code>{bar}</code> {perc:.1f}%\n"
+                    f"▸ <i>ᴅᴀᴛᴀ  :</i> <code>{current/(1024*1024):.1f} MB / {total/(1024*1024):.1f} MB</code>\n"
+                    f"━━━━━━━━━━━━━━━━━━━❍\n"
+                    f"⟡ <i>ꜱᴘᴇᴇᴅ / ᴇɴɢɪɴᴇ :</i> ᴏɴʟɪɴᴇ"
                 )
-                await app.edit_message_text(CHAT_ID, msg_id, text, reply_markup=cancel_kb)
+                await app.edit_message_text(CHAT_ID, msg_id, text, reply_markup=cancel_kb, parse_mode=ParseMode.HTML)
                 last_edit_time = now
             except Exception: pass
 
@@ -512,20 +513,25 @@ try:
                                 bar_length = 10
                                 filled = int((perc / 100) * bar_length)
                                 bar = "▰" * filled + "▱" * (bar_length - filled)
-                                prog_text = f"〚 𝗟𝗼𝗮𝗱 〛 {bar} {perc:.2f}%\n〚 𝗦𝗽𝗲𝗲𝗱 〛 {speed:.2f}x\n〚 𝗘𝗧𝗔 〛 ~{get_readable_time(eta)}"
+                                prog_text = (
+                                    f"▸ <i>ᴘʀᴏɢ  :</i> <code>{bar}</code> {perc:.2f}%\n"
+                                    f"▸ <i>ᴇᴛᴀ   :</i> <code>~{get_readable_time(eta)}</code>"
+                                )
+                                footer_text = f"⟡ <i>ꜱᴘᴇᴇᴅ :</i> <code>{speed:.2f}x</code>  •  <i>ᴇɴɢɪɴᴇ :</i> ᴏɴʟɪɴᴇ"
                             else:
-                                prog_text = f"〚 𝗟𝗼𝗮𝗱 〛 Processed: {get_readable_time(cur)}\n〚 𝗦𝗽𝗲𝗲𝗱 〛 Unknown"
-                                
+                                prog_text = f"▸ <i>ᴘʀᴏɢ  :</i> <code>{get_readable_time(cur)}</code>"
+                                footer_text = "⟡ <i>ꜱᴘᴇᴇᴅ :</i> Unknown  •  <i>ᴇɴɢɪɴᴇ :</i> ᴏɴʟɪɴᴇ"
+
                             text = (
-                                f"『 ☁️ 𝗖 𝗟 𝗢 𝗨 𝗗   𝗡 𝗢 𝗗 𝗘 』\n"
-                                f"╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n"
-                                f"〚 𝗙𝗶𝗹𝗲 〛 `{RENAME}`\n"
-                                f"〚 𝗧𝗮𝘀𝗸 〛 Processing Frame...\n"
+                                f"㊂ <b>𝐂ʟᴏᴜᴅ 𝐍ᴏᴅᴇ • 𝐏ʀᴏᴄᴇꜱꜱɪɴɢ</b>\n"
+                                f"━━━━━━━━━━━━━━━━━━━❍\n"
+                                f" 〠 <code>{html.escape(str(RENAME))}</code>\n\n"
+                                f"▸ <i>ꜱᴛᴀɢᴇ :</i> Processing Frame...\n"
                                 f"{prog_text}\n"
-                                f"╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n"
-                                f"⚡Zoro 𝘌𝗻𝗴𝗶𝗻𝗲 𝘙𝘂𝗻𝗻𝗶𝗻𝗴"
+                                f"━━━━━━━━━━━━━━━━━━━❍\n"
+                                f"{footer_text}"
                             )
-                            try: await app.edit_message_text(CHAT_ID, msg_id, text, reply_markup=cancel_kb)
+                            try: await app.edit_message_text(CHAT_ID, msg_id, text, reply_markup=cancel_kb, parse_mode=ParseMode.HTML)
                             except Exception: pass
                             last_up = now
                     except Exception: pass
