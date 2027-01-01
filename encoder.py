@@ -54,6 +54,7 @@ try:
 
     from pyrogram import Client
     from pyrogram.enums import ParseMode
+    from pyrogram.errors import FloodWait
     from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 
     API_ID_STR = os.getenv("API_ID", "0").strip()
@@ -103,11 +104,13 @@ try:
     API_HASH = USER_SETTINGS.get('__api_hash', API_HASH)
     BOT_TOKEN = USER_SETTINGS.get('__bot_token', BOT_TOKEN)
     TASK_GID = str(USER_SETTINGS.get('__gid', '') or '').strip()
+    VIDEO_SIZE = int(USER_SETTINGS.get('__vsize') or 0)
 
     if API_ID == 0 or not API_HASH or not BOT_TOKEN:
         raise ValueError("GitHub Credentials missing! Could not retrieve API_ID or BOT_TOKEN.")
 
     last_edit_time = 0
+    prog_state = {"action": None, "t0": 0.0}
 
     def get_readable_time(seconds: int) -> str:
         result = ""
@@ -127,25 +130,55 @@ try:
         try: return float(stdout.decode().strip())
         except Exception: return 0.0
 
+    async def _safe_edit(app, chat_id, msg_id, text, reply_markup=None):
+        for attempt in range(2):
+            try:
+                await app.edit_message_text(chat_id, msg_id, text, reply_markup=reply_markup, parse_mode=ParseMode.HTML)
+                return
+            except FloodWait as fw:
+                if attempt == 0 and getattr(fw, "value", 0) <= 30:
+                    await asyncio.sleep(float(fw.value) + 0.5)
+                    continue
+                return
+            except Exception as ex:
+                if "MESSAGE_NOT_MODIFIED" not in str(ex).upper():
+                    print(f"[edit] warn: {ex}")
+                return
+
     async def progress_bar(current, total, app, msg_id, action_text):
         global last_edit_time
         now = time.time()
+        if prog_state["action"] != action_text or current == 0:
+            prog_state["action"] = action_text
+            prog_state["t0"] = now
         if now - last_edit_time > 5 or current == total:
             try:
-                perc = (current / total) * 100 if total > 0 else 0
+                eff_total = total if total > 0 else (VIDEO_SIZE if "Downloading Video" in str(action_text) else 0)
+                perc = min(100.0, (current / eff_total) * 100) if eff_total > 0 else 0.0
                 bar_length = 10
                 filled = int((perc / 100) * bar_length)
                 bar = "▰" * filled + "▱" * (bar_length - filled)
+                el = max(0.5, now - prog_state["t0"])
+                spd_bps = current / el
+                spd_mb = spd_bps / (1024 * 1024)
+                if eff_total > 0 and current < eff_total and spd_bps > 0:
+                    eta_str = f"~{get_readable_time(int((eff_total - current) / spd_bps))}"
+                elif eff_total > 0 and current >= eff_total:
+                    eta_str = "done"
+                else:
+                    eta_str = "..."
                 
                 cancel_kb = InlineKeyboardMarkup([[InlineKeyboardButton("❌ Cancel", callback_data="cancel_cloud_task_cloud")]])
                 cancel_line = f"\n▸ /cancel_{TASK_GID}" if TASK_GID else ""
-                if total > 0:
-                    prog_block = (
-                        f"▸ <i>ᴘʀᴏɢ  :</i> <code>{bar}</code> {perc:.1f}%\n"
-                        f"▸ <i>ᴅᴀᴛᴀ  :</i> <code>{current/(1024*1024):.1f} MB / {total/(1024*1024):.1f} MB</code>"
-                    )
-                else:
-                    prog_block = f"▸ <i>ᴅᴀᴛᴀ  :</i> <code>{current/(1024*1024):.1f} MB</code>"
+                data_str = (
+                    f"{current/(1024*1024):.1f} MB / {eff_total/(1024*1024):.1f} MB"
+                    if eff_total > 0 else f"{current/(1024*1024):.1f} MB"
+                )
+                prog_block = (
+                    f"▸ <i>ᴘʀᴏɢ  :</i> <code>{bar}</code> {perc:.1f}%\n"
+                    f"▸ <i>ᴅᴀᴛᴀ  :</i> <code>{data_str}</code>\n"
+                    f"▸ <i>ᴇᴛᴀ   :</i> <code>{eta_str}</code>"
+                )
                 text = (
                     f"㊂ <b>𝐂ʟᴏᴜᴅ 𝐍ᴏᴅᴇ • 𝐏ʀᴏᴄᴇꜱꜱɪɴɢ</b>\n"
                     f"━━━━━━━━━━━━━━━━━━━❍\n"
@@ -153,9 +186,9 @@ try:
                     f"▸ <i>ꜱᴛᴀɢᴇ :</i> {html.escape(str(action_text))}\n"
                     f"{prog_block}{cancel_line}\n"
                     f"━━━━━━━━━━━━━━━━━━━❍\n"
-                    f"⟡ <i>ꜱᴘᴇᴇᴅ / ᴇɴɢɪɴᴇ :</i> ᴏɴʟɪɴᴇ"
+                    f"⟡ <i>ꜱᴘᴇᴇᴅ :</i> <code>{spd_mb:.1f} MB/s</code>  •  <i>ᴇɴɢɪɴᴇ :</i> ᴏɴʟɪɴᴇ"
                 )
-                await app.edit_message_text(CHAT_ID, msg_id, text, reply_markup=cancel_kb, parse_mode=ParseMode.HTML)
+                await _safe_edit(app, CHAT_ID, msg_id, text, reply_markup=cancel_kb)
                 last_edit_time = now
             except Exception: pass
 
@@ -495,6 +528,18 @@ try:
                         cmd = ['ffmpeg', '-y', '-i', video_path, '-map', '0:v:0', '-map', '0:a?', '-sn'] + v_args + a_args + meta_args + faststart + ['-progress', 'pipe:1', output]
                 engine_name = "COMPRESSION ENGINE"
 
+            _cancel_line0 = f"\n▸ /cancel_{TASK_GID}" if TASK_GID else ""
+            await _safe_edit(
+                app, CHAT_ID, msg_id,
+                f"㊂ <b>𝐂ʟᴏᴜᴅ 𝐍ᴏᴅᴇ • 𝐏ʀᴏᴄᴇꜱꜱɪɴɢ</b>\n"
+                f"━━━━━━━━━━━━━━━━━━━❍\n"
+                f" 〠 <code>{html.escape(str(RENAME))}</code>\n\n"
+                f"▸ <i>ꜱᴛᴀɢᴇ :</i> Starting Encode...{_cancel_line0}\n"
+                f"━━━━━━━━━━━━━━━━━━━❍\n"
+                f"⟡ <i>ꜱᴘᴇᴇᴅ / ᴇɴɢɪɴᴇ :</i> ᴏɴʟɪɴᴇ",
+                reply_markup=cancel_kb,
+            )
+
             with open("ffmpeg_error.log", "w") as err_file:
                 proc = await asyncio.create_subprocess_exec(*cmd, stdout=asyncio.subprocess.PIPE, stderr=err_file)
                 
@@ -512,7 +557,7 @@ try:
                         cur = int(time_str) / 1000000
                         now = time.time()
                         
-                        if (now - last_up) > 10:
+                        if (now - last_up) > 6:
                             if duration > 0:
                                 perc = min(100, (cur / duration) * 100)
                                 elapsed = now - start_time
@@ -540,8 +585,7 @@ try:
                                 f"━━━━━━━━━━━━━━━━━━━❍\n"
                                 f"{footer_text}"
                             )
-                            try: await app.edit_message_text(CHAT_ID, msg_id, text, reply_markup=cancel_kb, parse_mode=ParseMode.HTML)
-                            except Exception: pass
+                            await _safe_edit(app, CHAT_ID, msg_id, text, reply_markup=cancel_kb)
                             last_up = now
                     except Exception: pass
                     
@@ -557,13 +601,23 @@ try:
                             tf.write(base64.b64decode(thumb_data))
                     except Exception:
                         thumb_data = None
-                if not thumb_data and USER_SETTINGS.get('auto_thumb') == 'ON':
+                if not thumb_data:
+                    dur_t = await get_duration(output)
+                    seek_t = max(10, int(dur_t * 0.30)) if dur_t > 30 else (max(1, int(dur_t * 0.40)) if dur_t > 2 else 0)
+                    cmd_thumb = ['ffmpeg', '-y', '-ss', str(seek_t), '-i', output, '-vf', 'thumbnail=n=15,scale=320:-1', '-frames:v', '1', '-q:v', '2', thumb_path]
+                    t_proc = await asyncio.create_subprocess_exec(*cmd_thumb, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+                    await t_proc.wait()
+                    if not os.path.exists(thumb_path):
+                        cmd_thumb_fb = ['ffmpeg', '-y', '-ss', str(seek_t), '-i', output, '-vf', 'scale=320:-1', '-vframes', '1', '-q:v', '2', thumb_path]
+                        t_proc2 = await asyncio.create_subprocess_exec(*cmd_thumb_fb, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+                        await t_proc2.wait()
+                elif False:
                     cmd_thumb = ['ffmpeg', '-y', '-ss', '00:00:05', '-i', output, '-vf', 'scale=320:-1', '-vframes', '1', thumb_path]
                     t_proc = await asyncio.create_subprocess_exec(*cmd_thumb, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
                     await t_proc.wait()
                 has_thumb = os.path.exists(thumb_path)
 
-                if has_thumb and TASK_TYPE != "compress":
+                if has_thumb and bool(thumb_data) and TASK_TYPE != "compress":
                     ext = os.path.splitext(output)[1].lower()
                     final_out = output + ".tmp"
                     if ext == ".mkv":
@@ -596,6 +650,7 @@ try:
                 cap = f"<b>{html.escape(str(RENAME))}</b>"
                 
                 try:
+                    last_edit_time = 0
                     if up_format == "video":
                         await safe_send_media(
                             app, "video", target_chat, thread, output, thumb_path, cap, 
