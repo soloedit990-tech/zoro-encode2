@@ -343,8 +343,10 @@ try:
             print(f"-------------------------------------")
 
             # Parse user settings safely with default fallbacks
-            crf = str(USER_SETTINGS.get('crf') or '30').split()[0]
-            preset = str(USER_SETTINGS.get('preset') or 'veryfast').split()[0]
+            # NOTE (2026-12-30): NEW DEFAULTS — CRF 21 / preset slow / 10bit
+            # (user: "crf - 21, preset - slow aur bit ko 10bit default set kardo")
+            crf = str(USER_SETTINGS.get('crf') or '21').split()[0]
+            preset = str(USER_SETTINGS.get('preset') or 'slow').split()[0]
             codec = str(USER_SETTINGS.get('codec') or 'libx264').split()[0]
             audiocodec = str(USER_SETTINGS.get('audiocodec') or 'copy').split()[0]
             audio_bitrate = USER_SETTINGS.get('audio') or 'Original'
@@ -358,15 +360,18 @@ try:
             tune = _tune_parts[0].lower() if _tune_parts else ''
             if tune not in _VALID_TUNES:
                 tune = ''  # none/None/invalid/galat-kuch bhi -> skip
-            bit_depth = USER_SETTINGS.get('bit') or '8bit'
+            bit_depth = USER_SETTINGS.get('bit') or '10bit'
+            # bit normalise (user complaint "bit sahi se nahi"): "/bit 10" jaisi
+            # stored value "10" par purana check ('10bit' in '10') FAIL hota
+            # tha -> chup-chaap 8bit. Ab "10"/"10-bit"/"10 bit"/"10BIT" sab = 10bit.
+            _bd = str(bit_depth).strip().lower().replace('-', '').replace(' ', '')
             fps = USER_SETTINGS.get('fps') or 'Original'
             
             v_args = ['-c:v', codec, '-preset', preset]
             if codec != 'copy':
                 v_args.extend(['-crf', crf])
                 if tune: v_args.extend(['-tune', tune])
-                if bit_depth and '10bit' in str(bit_depth): v_args.extend(['-pix_fmt', 'yuv420p10le'])
-                elif bit_depth and '8bit' in str(bit_depth): v_args.extend(['-pix_fmt', 'yuv420p'])
+                if _bd in ('10', '10bit'): v_args.extend(['-pix_fmt', 'yuv420p10le'])
                 else: v_args.extend(['-pix_fmt', 'yuv420p'])
                 if fps and fps != "Original": v_args.extend(['-r', str(fps).split()[0]])
                 
