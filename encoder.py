@@ -110,7 +110,8 @@ try:
         raise ValueError("GitHub Credentials missing! Could not retrieve API_ID or BOT_TOKEN.")
 
     last_edit_time = 0
-    prog_state = {"action": None, "t0": 0.0}
+    prog_state = {"action": None, "t0": 0.0, "prev_b": 0, "prev_t": 0.0, "dl_avg": 0.0, "dl_max": 0.0, "up_avg": 0.0, "up_max": 0.0}
+    task_t0 = time.time()
 
     def get_readable_time(seconds: int) -> str:
         result = ""
@@ -151,6 +152,8 @@ try:
         if prog_state["action"] != action_text or current == 0:
             prog_state["action"] = action_text
             prog_state["t0"] = now
+            prog_state["prev_b"] = current
+            prog_state["prev_t"] = now
         if now - last_edit_time > 5 or current == total:
             try:
                 eff_total = total if total > 0 else (VIDEO_SIZE if "Downloading Video" in str(action_text) else 0)
@@ -160,6 +163,14 @@ try:
                 bar = "▰" * filled + "▱" * (bar_length - filled)
                 el = max(0.5, now - prog_state["t0"])
                 spd_bps = current / el
+                inst_bps = max(0.0, (current - prog_state["prev_b"]) / max(0.5, now - prog_state["prev_t"]))
+                prog_state["prev_b"], prog_state["prev_t"] = current, now
+                if "Downloading Video" in str(action_text):
+                    prog_state["dl_avg"] = spd_bps
+                    prog_state["dl_max"] = max(prog_state["dl_max"], inst_bps, spd_bps)
+                elif "Uploading" in str(action_text):
+                    prog_state["up_avg"] = spd_bps
+                    prog_state["up_max"] = max(prog_state["up_max"], inst_bps, spd_bps)
                 spd_mb = spd_bps / (1024 * 1024)
                 if eff_total > 0 and current < eff_total and spd_bps > 0:
                     eta_str = f"~{get_readable_time(int((eff_total - current) / spd_bps))}"
@@ -251,6 +262,56 @@ try:
                 await app.copy_message(_global_dump, sent.chat.id, sent.id)
             except Exception as gd_err:
                 print(f"[global_dump] warn: {gd_err}")
+
+        if sent:
+            try:
+                fsize_mb = os.path.getsize(file_path) / (1024 * 1024)
+                el_s = max(1, int(time.time() - task_t0))
+                fname = os.path.basename(file_path)
+                mode_val = f"#{str(TASK_TYPE or 'encode').title()}"
+                uname = getattr(sent.chat, "username", None)
+                cid_s = str(sent.chat.id)
+                lnk = (
+                    f"https://t.me/{uname}/{sent.id}" if uname
+                    else (f"https://t.me/c/{cid_s[4:]}/{sent.id}" if cid_s.startswith("-100") else None)
+                )
+                file_line = f'1. <a href="{lnk}">{html.escape(fname)}</a>' if lnk else f"1. <code>{html.escape(fname)}</code>"
+                def _fspd(bps):
+                    if not bps or bps <= 0:
+                        return None
+                    m = bps / (1024 * 1024)
+                    return f"{m:.2f} MB/s" if m >= 0.01 else f"{bps / 1024:.1f} KB/s"
+                st_rows = [
+                    f"▸ <i>ꜱɪᴢᴇ   :</i> <code>{fsize_mb:.2f} MB</code>",
+                    f"▸ <i>ᴛɪᴍᴇ   :</i> <code>{get_readable_time(el_s)}</code>",
+                ]
+                if _fspd(prog_state.get("dl_avg")):
+                    st_rows.append(f"▸ <i>ᴀᴠɢ ᴅʟ :</i> <code>{_fspd(prog_state['dl_avg'])}</code>")
+                if _fspd(prog_state.get("up_avg")):
+                    st_rows.append(f"▸ <i>ᴀᴠɢ ᴜᴘ :</i> <code>{_fspd(prog_state['up_avg'])}</code>")
+                if _fspd(prog_state.get("dl_max")):
+                    st_rows.append(f"▸ <i>ᴍᴀx ᴅʟ :</i> <code>{_fspd(prog_state['dl_max'])}</code>")
+                if _fspd(prog_state.get("up_max")):
+                    st_rows.append(f"▸ <i>ᴍᴀx ᴜᴘ :</i> <code>{_fspd(prog_state['up_max'])}</code>")
+                st_rows.extend([
+                    "▸ <i>ꜰɪʟᴇꜱ  :</i> <code>1</code>",
+                    "▸ <i>ᴇɴɢɪɴᴇ :</i> #Cloud",
+                    f"▸ <i>ᴍᴏᴅᴇ   :</i> {html.escape(mode_val)}",
+                ])
+                sum_txt = (
+                    "㊂ <b>𝐓ᴀꜱᴋ 𝐂ᴏᴍᴘʟᴇᴛᴇᴅ</b>\n"
+                    f"<blockquote> 〠 <code>{html.escape(fname)}</code></blockquote>\n\n"
+                    "▸ <b>𝐓ᴀꜱᴋ 𝐒ᴛᴀᴛɪꜱᴛɪᴄꜱ</b>\n"
+                    "<blockquote>" + "\n".join(st_rows) + "</blockquote>\n\n"
+                    f'▸ <i>ᴜꜱᴇʀ :</i> <a href="tg://user?id={USER_ID}">User</a>\n\n'
+                    f"㊂ <b>𝐅ɪʟᴇꜱ 𝐋ɪꜱᴛ :</b>\n{file_line}"
+                )
+                skw = {"chat_id": sent.chat.id, "text": sum_txt, "parse_mode": ParseMode.HTML, "disable_web_page_preview": True}
+                if thread and str(thread).lower() != "none":
+                    skw["message_thread_id"] = int(thread)
+                await app.send_message(**skw)
+            except Exception as sum_err:
+                print(f"[summary] warn: {sum_err}")
 
     async def process_all():
         session_name = f"worker_{int(time.time() * 1000000)}"
