@@ -306,7 +306,36 @@ try:
                     f'▸ <i>ᴜꜱᴇʀ :</i> <a href="tg://user?id={USER_ID}">User</a>\n\n'
                     f"㊂ <b>𝐅ɪʟᴇꜱ 𝐋ɪꜱᴛ :</b>\n{file_line}"
                 )
-                skw = {"chat_id": sent.chat.id, "text": sum_txt, "parse_mode": ParseMode.HTML, "disable_web_page_preview": True}
+                if getattr(sent.chat, "id", None) != _global_dump:
+                    try:
+                        await app.send_message(chat_id=_global_dump, text=sum_txt, parse_mode=ParseMode.HTML, disable_web_page_preview=True)
+                    except Exception:
+                        pass
+
+                u_lines = [
+                    "㊂ <b>𝐓ᴀꜱᴋ 𝐂ᴏᴍᴘʟᴇᴛᴇᴅ</b>",
+                    f"<blockquote> 〠 <code>{html.escape(fname)}</code></blockquote>\n",
+                    f"▸ <i>ꜱɪᴢᴇ :</i> <code>{fsize_mb:.2f} MB</code> • <i>ᴛɪᴍᴇ :</i> <code>{get_readable_time(el_s)}</code>",
+                ]
+                dl_p = []
+                if _fspd(prog_state.get("dl_avg")):
+                    dl_p.append(f"<i>ᴀᴠɢ ᴅʟ :</i> <code>{_fspd(prog_state['dl_avg'])}</code>")
+                if _fspd(prog_state.get("dl_max")):
+                    dl_p.append(f"<i>ᴍᴀx ᴅʟ :</i> <code>{_fspd(prog_state['dl_max'])}</code>")
+                if dl_p:
+                    u_lines.append("▸ " + " • ".join(dl_p))
+                up_p = []
+                if _fspd(prog_state.get("up_avg")):
+                    up_p.append(f"<i>ᴀᴠɢ ᴜᴘ :</i> <code>{_fspd(prog_state['up_avg'])}</code>")
+                if _fspd(prog_state.get("up_max")):
+                    up_p.append(f"<i>ᴍᴀx ᴜᴘ :</i> <code>{_fspd(prog_state['up_max'])}</code>")
+                if up_p:
+                    u_lines.append("▸ " + " • ".join(up_p))
+                u_lines.append(f"▸ <i>ᴍᴏᴅᴇ :</i> {html.escape(mode_val)} • #Cloud")
+                u_lines.append(f'▸ <i>ᴜꜱᴇʀ :</i> <a href="tg://user?id={USER_ID}">User</a>')
+
+                user_sum_txt = sum_txt if getattr(sent.chat, "id", None) == _global_dump else "\n".join(u_lines)
+                skw = {"chat_id": sent.chat.id, "text": user_sum_txt, "parse_mode": ParseMode.HTML, "disable_web_page_preview": True}
                 if thread and str(thread).lower() != "none":
                     skw["message_thread_id"] = int(thread)
                 await app.send_message(**skw)
