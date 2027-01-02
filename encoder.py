@@ -768,7 +768,6 @@ try:
                     if target_chat != CHAT_ID:
                         tag_text = f'\n👤 <a href="tg://user?id={USER_ID}">User</a>' if USER_ID else ""
                         try:
-                            from pyrogram.enums import ParseMode
                             await app.send_message(CHAT_ID, f"{cap}\n\nFile successfully sent to your Dump Group!{tag_text}", parse_mode=ParseMode.HTML)
                         except Exception:
                             await app.send_message(CHAT_ID, f"{cap}\n\nFile successfully sent to your Dump Group!{tag_text}")
